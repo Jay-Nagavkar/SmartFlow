@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Video & media inputs/outputs
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Generated logs & charts
+*.csv
+smartflow_chart.png
+
+# Intermediate report HTML (PDF is tracked)
+SmartFlow_Project_Report.html
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
