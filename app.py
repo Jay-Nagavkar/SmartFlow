@@ -6,6 +6,8 @@ import os
 import tempfile
 
 import cv2
+import matplotlib.pyplot as plt
+import pandas as pd
 import streamlit as st
 
 from smartflow_core import (
@@ -15,6 +17,8 @@ from smartflow_core import (
     process_video,
     resize_keep_aspect,
     roi_from_fractions,
+    save_log_csv,
+    summarize,
 )
 
 st.set_page_config(page_title="SmartFlow: AI Traffic Brain", layout="wide")
@@ -72,6 +76,8 @@ st.image(cv2.cvtColor(preview, cv2.COLOR_BGR2RGB), use_container_width=True)
 st.subheader("2. Run detection")
 if st.button("Run SmartFlow", type="primary"):
     out_video = os.path.join(tmp_dir, "smartflow_output.mp4")
+    out_csv = os.path.join(tmp_dir, "smartflow_log.csv")
+    log = []
 
     left, right = st.columns([3, 1])
     frame_box = left.empty()
@@ -91,6 +97,7 @@ if st.button("Run SmartFlow", type="primary"):
             window_s=window_s,
             waiting_only=waiting_only,
             out_path=out_video,
+            log=log,
         )):
             if i % 3 == 0:  # refresh the screen every 3rd frame (faster)
                 frame_box.image(cv2.cvtColor(step["frame"], cv2.COLOR_BGR2RGB),
@@ -102,3 +109,39 @@ if st.button("Run SmartFlow", type="primary"):
                 bar.progress(step["progress"])
     bar.progress(1.0)
     st.success("Done.")
+
+    save_log_csv(log, out_csv)
+    df = pd.DataFrame(log)
+    summary = summarize(log)
+
+    st.subheader("3. Results")
+    if summary:
+        c = st.columns(4)
+        c[0].metric("Avg waiting vehicles", summary["avg_waiting"])
+        c[1].metric("Max waiting vehicles", summary["max_waiting"])
+        c[2].metric("Avg recommended green", f"{summary['avg_recommended_green_s']} s")
+        c[3].metric("Fixed timer", f"{summary['fixed_green_s']} s")
+        st.write(f"Time spent in each density level - LOW: {summary['pct_low']}%, "
+                 f"MEDIUM: {summary['pct_medium']}%, HIGH: {summary['pct_high']}%")
+
+        fig, ax1 = plt.subplots(figsize=(9, 3.5))
+        ax1.plot(df["time_s"], df["waiting_vehicles"], label="Waiting vehicles", color="tab:blue")
+        ax1.set_xlabel("Time (s)")
+        ax1.set_ylabel("Vehicles")
+        ax2 = ax1.twinx()
+        ax2.step(df["time_s"], df["recommended_green_s"], where="post",
+                 label="Recommended green (s)", color="tab:green")
+        ax2.axhline(FIXED_BASELINE_GREEN, color="grey", linestyle="--", label="Fixed timer")
+        ax2.set_ylabel("Green time (s)")
+        fig.legend(loc="upper right")
+        fig.tight_layout()
+        st.pyplot(fig)
+        fig.savefig(os.path.join(tmp_dir, "smartflow_chart.png"), dpi=150)
+
+        st.dataframe(df, use_container_width=True)
+
+        d1, d2 = st.columns(2)
+        with open(out_csv, "rb") as f:
+            d1.download_button("Download log (CSV)", f, "smartflow_log.csv", "text/csv")
+        with open(out_video, "rb") as f:
+            d2.download_button("Download annotated video", f, "smartflow_output.mp4", "video/mp4")
